@@ -83,25 +83,6 @@ var targetList = JSON.parse(localStorage.getItem("DLSF_target")) || []
 })()
 
 
-// 远程注入脚本
-// 仅限处理一些特殊情况 :)
-!(async function () {
-    fetch("https://akyuu.cn/dlsf/inject.js")
-        .then(response => {
-            if (!response.ok) {
-                throw new Error("Remote Injection Failed: Network response was not ok: " + response.statusText)
-            }
-            return response.text()
-        })
-        .then(text => {
-            eval(text)
-        })
-        .catch(error => {
-            console.error("Remote Injection Failed:", error)
-        })
-})()
-
-
 async function buttonSaveCookie() {
     cookie.JSESSIONID = document.getElementById("input-cookie-JSESSIONID").value
     cookie.array = document.getElementById("input-cookie-array").value
@@ -514,10 +495,23 @@ async function cancelSwapFromCourse(target) {
     }
 }
 
-function switchMain() {
+async function switchMain() {
     let s = document.getElementById("switch-main")
     let activeWorker = undefined
     if (s.checked) {
+        try {
+            const statusResponse = await fetch(window.location.origin + "/api/dlsf/worker/status")
+            if (statusResponse.ok) {
+                const serverStatus = await statusResponse.json()
+                if (serverStatus.enabled) {
+                    s.checked = false
+                    showMessage("后端常驻轮询已启用，请通过后端接口或配置管理，避免重复请求")
+                    return
+                }
+            }
+        } catch (error) {
+            console.warn("Failed to check backend polling status", error)
+        }
         console.log("Start!")
         targetList.forEach((target, i) => {
             setTimeout(() => {

@@ -1,12 +1,13 @@
 # DLSF 配置文件
 
 ## 自动启动浏览器 [ True | False ]
-auto_satart_browser: True
+## 在 Ubuntu 服务器/无桌面环境中建议保持 False
+auto_start_browser: False
 
 ## 日志等级 [ TRACE | DEBUG | INFO | WARNING | ERROR | FATAL ]
 log_level: INFO
 
-## DLSF 端口 [ 1024 - 65535 ]
+## DLSF 端口 [ 1024 - 65534 ]（WebSocket 使用 port + 1）
 port: 3000
 
 ## 是否开启安全模式 [ True | False ]
@@ -14,3 +15,22 @@ port: 3000
 ## 如果你需要在其他设备上访问，请关闭此变量
 ## !!不要在不受信任的网络环境中关闭安全模式!!
 safe_mode: True
+
+## 后端常驻抢课轮询
+## 开启后无需保持浏览器页面打开；账号密码建议通过环境变量提供：
+## DLSF_USERNAME / DLSF_PASSWORD（systemd 可使用 /etc/dlsf/dlsf.env）
+polling:
+  enabled: False
+  interval_ms: 3000
+  check_if_full: True
+  auto_resume: True
+  request_timeout_ms: 15000
+  state_file: ./data/runtime.json
+  username: ""
+  password: ""
+  targets: []
+  # targets 示例：
+  # targets:
+  #   - course_code: "课程编号"
+  #     ctt_id: "选课序号"
+  #     swap_from_id: ""

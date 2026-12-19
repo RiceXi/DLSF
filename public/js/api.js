@@ -1,7 +1,7 @@
 // API
 async function apiPing() {
 
-    const baseURL = "http://" + window.location.host + "/api/dlsf"
+    const baseURL = window.location.origin + "/api/dlsf"
 
     let config = {
         method: "GET",
@@ -37,7 +37,7 @@ async function api(target, params) {
 
     let queryString = params ? Object.keys(params).map(key => key + '=' + encodeURIComponent(params[key])).join('&') : ''
 
-    const baseURL = "http://" + window.location.host + "/api"
+    const baseURL = window.location.origin + "/api"
 
     const methodMap = {
         "/studentui/initstudinfo": "GET",

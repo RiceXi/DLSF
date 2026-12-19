@@ -28,7 +28,15 @@ if (localStorage.getItem("DLSF_checkupdate") == "true") {
 
 // 心跳包
 
-ws = new WebSocket(`ws://${window.location.host.split(":")[0]}:${parseInt(window.location.host.split(":")[1]) + 1}`)
+function websocketUrl() {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+    const host = window.location.hostname
+    const formattedHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host
+    const port = Number(window.location.port || (window.location.protocol === "https:" ? 443 : 80))
+    return `${protocol}//${formattedHost}:${port + 1}`
+}
+
+ws = new WebSocket(websocketUrl())
 
 ws.onopen = () => {
     console.log('连接到 WebSocket 服务器')
@@ -39,7 +47,7 @@ ws.onclose = () => {
     console.log('WebSocket 连接关闭，尝试重新连接')
     document.getElementById("dialog-backend-disconnected").open = true
     setTimeout(() => {
-        ws = new WebSocket(`ws://${window.location.host.split(":")[0]}:${window.location.host.split(":")[1] + 1}`)
+        ws = new WebSocket(websocketUrl())
     }, 1000)
 }
 

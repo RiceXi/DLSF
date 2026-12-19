@@ -132,3 +132,5 @@ dist
 #
 start.bat
 config.yml
+data/
+.upstream/

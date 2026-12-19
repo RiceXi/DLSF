@@ -3,19 +3,15 @@
   "version": "1.0.0",
   "description": "",
   "main": "app.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node --openssl-config=./openssl.cnf app.js",
-    "test": "node --openssl-config=./openssl.cnf login_test.js"
+    "test": "node --test test/config.test.js test/course-worker.test.js test/jwgl-client.test.js test/poller-manager.test.js test/session-manager.test.js",
+    "test:login": "node --openssl-config=./openssl.cnf login_test.js"
   },
   "bin": "app.js",
-  "pkg": {
-    "scripts": "app.js",
-    "assets": "public/*",
-    "targets": [
-      "node14-win-x64"
-    ],
-    "outputPath": "dist"
-  },
   "author": "",
   "license": "GPL",
   "dependencies": {
