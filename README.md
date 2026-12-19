@@ -13,7 +13,8 @@ cd DLSF
 sudo ./deploy/install-ubuntu.sh
 sudo nano /etc/dlsf/dlsf.env
 sudo nano /opt/dlsf/config.yml
-sudo systemctl restart dlsf
+sudo systemctl restart dlsf   # 普通 Ubuntu
+sudo dlsf-ctl restart         # 容器环境（没有 systemd）
 ```
 
 `/etc/dlsf/dlsf.env` 至少填写：
@@ -37,13 +38,15 @@ polling:
 ### 关闭
 
 ```bash
-sudo systemctl stop dlsf
+sudo systemctl stop dlsf   # 普通 Ubuntu
+sudo dlsf-ctl stop         # 容器环境
 ```
 
 ### 启动
 
 ```bash
-sudo systemctl start dlsf
+sudo systemctl start dlsf   # 普通 Ubuntu
+sudo dlsf-ctl start         # 容器环境
 ```
 
 ### 更新
@@ -59,10 +62,12 @@ sudo ./deploy/install-ubuntu.sh
 ## 状态与日志
 
 ```bash
-sudo systemctl status dlsf --no-pager
+sudo systemctl status dlsf --no-pager   # 普通 Ubuntu
+sudo dlsf-ctl status                    # 容器环境
 curl http://127.0.0.1:3000/healthz
 curl http://127.0.0.1:3000/api/dlsf/worker/status
-journalctl -u dlsf -f
+journalctl -u dlsf -f                   # 普通 Ubuntu
+dlsf-ctl logs                           # 容器环境
 ```
 
 ## 常用配置

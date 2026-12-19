@@ -20,8 +20,8 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
     exit 1
 fi
 
-if ! command -v apt-get >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; then
-    echo "This installer requires Ubuntu/Debian with apt-get and systemd." >&2
+if ! command -v apt-get >/dev/null 2>&1; then
+    echo "This installer requires Ubuntu/Debian with apt-get." >&2
     exit 1
 fi
 
@@ -91,17 +91,35 @@ if [[ ! -f /etc/dlsf/dlsf.env ]]; then
     install -m 0640 -o root -g dlsf "$INSTALL_DIR/deploy/dlsf.env.example" /etc/dlsf/dlsf.env
 fi
 
-sed "s|/opt/dlsf|$INSTALL_DIR|g" "$INSTALL_DIR/deploy/dlsf.service" > /etc/systemd/system/dlsf.service
-chmod 0644 /etc/systemd/system/dlsf.service
-systemctl daemon-reload
-systemctl enable dlsf.service
-systemctl restart dlsf.service
+if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+    sed "s|/opt/dlsf|$INSTALL_DIR|g" "$INSTALL_DIR/deploy/dlsf.service" > /etc/systemd/system/dlsf.service
+    chmod 0644 /etc/systemd/system/dlsf.service
+    systemctl daemon-reload
+    systemctl enable dlsf.service
+    systemctl restart dlsf.service
 
-echo
-echo "DLSF installed at $INSTALL_DIR"
-echo "Next steps:"
-echo "  1. Edit /etc/dlsf/dlsf.env with your account and choose targets."
-echo "  2. Run: sudo systemctl restart dlsf"
-echo "  3. Check: curl http://127.0.0.1:3000/healthz"
-echo "  4. Logs:  journalctl -u dlsf -f"
-echo "  5. Update: cd <source-checkout> && git pull --ff-only && sudo ./deploy/install-ubuntu.sh"
+    echo
+    echo "DLSF installed at $INSTALL_DIR"
+    echo "Next steps:"
+    echo "  1. Edit /etc/dlsf/dlsf.env and $INSTALL_DIR/config.yml."
+    echo "  2. Run: sudo systemctl restart dlsf"
+    echo "  3. Check: curl http://127.0.0.1:3000/healthz"
+    echo "  4. Logs:  journalctl -u dlsf -f"
+    echo "  5. Update: cd <source-checkout> && git pull --ff-only && sudo ./deploy/install-ubuntu.sh"
+else
+    install -m 0755 "$INSTALL_DIR/deploy/dlsf-ctl.sh" /usr/local/bin/dlsf-ctl
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u dlsf -- dlsf-ctl restart
+    else
+        su -s /bin/bash dlsf -c "dlsf-ctl restart"
+    fi
+
+    echo
+    echo "DLSF installed at $INSTALL_DIR (container mode, no systemd)"
+    echo "Next steps:"
+    echo "  1. Edit /etc/dlsf/dlsf.env and $INSTALL_DIR/config.yml."
+    echo "  2. Run: sudo dlsf-ctl restart"
+    echo "  3. Check: curl http://127.0.0.1:3000/healthz"
+    echo "  4. Logs:  dlsf-ctl logs"
+    echo "  5. Update: cd <source-checkout> && git pull --ff-only && sudo ./deploy/install-ubuntu.sh"
+fi
