@@ -11,6 +11,7 @@ let backendStatusFingerprint = ""
 let backendStateLoaded = false
 let backendConfigSyncing = false
 let backendConfigTimer = null
+let applyingBackendSettings = false
 
 // 自动重登录相关状态
 let reloginPromise = null          // 单飞（single-flight）：多个 worker 同时发现登录失效时只会真正登录一次
@@ -807,6 +808,7 @@ function applyBackendSettings(settings) {
     interval = Number(settings.intervalMs) || 3000
     checkIfFull = settings.checkIfFull !== false
 
+    applyingBackendSettings = true
     const slider = document.getElementById("slider-main-speed")
     const lowSpeed = document.getElementById("switch-lowspeed")
     const seconds = interval / 1000
@@ -828,6 +830,9 @@ function applyBackendSettings(settings) {
     slider.value = displayValue
     slider.setAttribute("value", String(displayValue))
     document.getElementById("switch-checkiffull").checked = !checkIfFull
+    setTimeout(() => {
+        applyingBackendSettings = false
+    }, 100)
 }
 
 function updateBackendConsole(status) {
@@ -885,7 +890,7 @@ function applyBackendStatus(status, force = false) {
         return syncTargetFromBackend(remote, existing.get(String(remote.cttId)))
     })
     targetSave()
-    if (force || settingsChanged) {
+    if (settingsChanged) {
         applyBackendSettings(status.settings || {})
     }
     updateBackendConsole(status)
@@ -937,6 +942,7 @@ async function syncBackendConfig() {
 }
 
 function scheduleBackendConfigSync(delay = 300) {
+    if (applyingBackendSettings) return
     if (backendConfigTimer) {
         clearTimeout(backendConfigTimer)
     }
@@ -1176,6 +1182,7 @@ function dialogTargetAddClose() {
 }
 
 function alertSwitchCheckIfFull(s) {
+    if (applyingBackendSettings) return
     if (s.checked) {
         mdui.confirm({
             headline: "要开启不校验人数模式吗？",
@@ -1199,6 +1206,7 @@ function alertSwitchCheckIfFull(s) {
 }
 
 function switchLowSpeed(s) {
+    if (applyingBackendSettings) return
     let e = document.getElementById("slider-main-speed")
     if (s.checked) {
         e.setAttribute("max", "60")
