@@ -12,6 +12,7 @@ DLS Fucker 的 Ubuntu/Linux 移植版本，基于 [Ltfjx/DLSF](https://github.co
 - **后端常驻抢课轮询**：轮询运行在 Node.js 服务进程内，不需要浏览器保持打开。
 - **7x24 systemd 守护**：进程异常退出后自动重启，状态文件跨重启恢复。
 - **自动重登录**：教务会话失效时自动重新执行 CAS 登录；并发任务共享一次登录请求，并对连续失败做指数退避。
+- **会话看门狗**：默认每 2 小时主动调用一次教务 API 验证 Cookie/登录态；失效时自动重登录并再次验证。
 - **完整换课逻辑**：目标课程有余量时退旧课、抢新课，目标失败时自动尝试抢回原课程。
 - **验证码保护**：检测到验证码后暂停对应目标，避免继续高频请求导致账号风控，可通过接口手动恢复。
 - **串行轮询**：每个目标上一次请求完成后再等待间隔，不会像 `setInterval` 一样堆积并发请求。
@@ -73,6 +74,42 @@ DLSF_CHECK_IF_FULL=true
 sudo systemctl restart dlsf
 curl http://127.0.0.1:3000/healthz
 journalctl -u dlsf -f
+```
+
+### 常态化启动与更新
+
+安装脚本已经执行过 `systemctl enable dlsf`，服务器重启后会自动拉起服务。需要手动检查或控制时使用：
+
+```bash
+# 重新加载 systemd 配置（修改 unit 文件后使用）
+sudo systemctl daemon-reload
+
+# 设置开机自启并立即启动
+sudo systemctl enable dlsf
+sudo systemctl start dlsf
+
+# 查看是否已开机自启、是否正在运行
+systemctl is-enabled dlsf
+systemctl is-active dlsf
+sudo systemctl status dlsf --no-pager
+
+# 重启服务或查看实时日志
+sudo systemctl restart dlsf
+journalctl -u dlsf -f
+```
+
+更新已部署服务时，在放有 Git 源码的目录执行：
+
+```bash
+cd /path/to/DLSF
+git pull --ff-only
+sudo ./deploy/install-ubuntu.sh
+```
+
+安装脚本会更新 `/opt/dlsf` 中的程序、重新执行 `npm ci` 并重启 `dlsf.service`，同时保留现有 `/etc/dlsf/dlsf.env`、`/opt/dlsf/config.yml` 和 `/opt/dlsf/data/runtime.json`。若首次安装时自定义了目录，则更新时传入同一个变量：
+
+```bash
+sudo DLSF_INSTALL_DIR=/your/install/path ./deploy/install-ubuntu.sh
 ```
 
 ### 设置抢课目标
@@ -138,6 +175,7 @@ polling:
   check_if_full: True
   auto_resume: True
   request_timeout_ms: 15000
+  session_check_interval_ms: 7200000
   state_file: ./data/runtime.json
   username: ""
   password: ""
@@ -155,14 +193,19 @@ polling:
 | `DLSF_AUTO_START_BROWSER` | 启动时自动打开浏览器 | `false` |
 | `DLSF_LOG_LEVEL` | 日志等级 | `INFO` |
 | `DLSF_POLLING_ENABLED` | 启动后启用后端常驻轮询 | `false` |
-| `DLSF_INTERVAL_MS` | 每轮请求间隔，范围 1000-3600000 | `3000` |
+| `DLSF_INTERVAL_MS` | 每轮请求间隔（毫秒），范围 100-3600000，最小 0.1 秒 | `3000` |
 | `DLSF_CHECK_IF_FULL` | 抢课前检查是否还有余量 | `true` |
 | `DLSF_REQUEST_TIMEOUT_MS` | 单次上游请求超时，范围 1000-120000 | `15000` |
+| `DLSF_SESSION_CHECK_INTERVAL_MS` | 主动检测登录态/API 可用性的间隔（毫秒），最小 60000，`0` 为关闭 | `7200000`（2 小时） |
 | `DLSF_STATE_FILE` | 运行状态文件 | `./data/runtime.json` |
 | `DLSF_USERNAME` / `DLSF_PASSWORD` | CAS 自动登录凭据 | 空 |
 | `DLSF_ADMIN_TOKEN` | 关闭安全模式后远程管理轮询接口的 Bearer Token | 空 |
 
 兼容旧配置中的拼写 `auto_satart_browser`，新配置建议使用 `auto_start_browser`。端口范围是 `1024-65534`，因为 WebSocket 固定监听 `port + 1`。
+
+轮询间隔最小支持 `100ms`（`0.1` 秒），默认仍为 `3000ms`。`100ms` 属于高频请求，更容易触发教务系统限流或验证码；建议只在确认风险可控时使用。
+
+登录态检测分为两层：每次轮询遇到 `DLSF_SUCCESS: false` 时立即探测并重登录；另外会话看门狗默认每 2 小时主动调用 `initstudinfo` 验证登录态，重登录后还会再次调用 API 确认真正可用。可通过 `GET /api/dlsf/worker/status` 查看 `session.watchdog.lastCheck`。
 
 ## 后端轮询接口
 

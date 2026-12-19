@@ -21,10 +21,13 @@ safe_mode: True
 ## DLSF_USERNAME / DLSF_PASSWORD（systemd 可使用 /etc/dlsf/dlsf.env）
 polling:
   enabled: False
+  # 最小 100ms（0.1 秒），默认 3000ms
   interval_ms: 3000
   check_if_full: True
   auto_resume: True
   request_timeout_ms: 15000
+  # 每 2 小时主动检测一次登录态/API 可用性；设为 0 可关闭
+  session_check_interval_ms: 7200000
   state_file: ./data/runtime.json
   username: ""
   password: ""

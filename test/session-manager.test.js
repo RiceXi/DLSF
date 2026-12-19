@@ -111,3 +111,57 @@ test('SessionManager respects login failure backoff', async () => {
     assert.equal(await session.relogin(), false)
     assert.equal(client.loginCalls, 2)
 })
+
+test('SessionManager health check re-establishes and verifies an expired session', async () => {
+    const client = new ReloginClient()
+    const session = new SessionManager({
+        client,
+        username: 'student',
+        password: 'secret',
+        logger: createLogger()
+    })
+
+    const result = await session.checkHealth()
+
+    assert.equal(result.ok, true)
+    assert.equal(result.reloggedIn, true)
+    assert.equal(client.loginCalls, 1)
+    assert.equal(session.getStatus().lastHealthCheckOk, true)
+})
+
+test('SessionManager health check keeps a healthy session without logging in again', async () => {
+    const client = new ReloginClient()
+    client.loggedIn = true
+    client.cookie = { JSESSIONID: 'existing-j', array: 'existing-array' }
+    const session = new SessionManager({
+        client,
+        username: 'student',
+        password: 'secret',
+        logger: createLogger()
+    })
+
+    const result = await session.checkHealth()
+
+    assert.equal(result.ok, true)
+    assert.equal(result.reloggedIn, false)
+    assert.equal(client.loginCalls, 0)
+})
+
+test('SessionManager health check reports network failures without attempting login', async () => {
+    const client = new ReloginClient()
+    client.getStudentInfo = async () => {
+        throw new Error('network offline')
+    }
+    const session = new SessionManager({
+        client,
+        username: 'student',
+        password: 'secret',
+        logger: createLogger()
+    })
+
+    const result = await session.checkHealth()
+
+    assert.equal(result.ok, false)
+    assert.equal(result.networkError, true)
+    assert.equal(client.loginCalls, 0)
+})

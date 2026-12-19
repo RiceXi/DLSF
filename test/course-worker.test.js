@@ -56,6 +56,11 @@ test('a full course is skipped without submitting a selection', async () => {
     assert.deepEqual(calls, ['getAccData'])
 })
 
+test('worker accepts the 100ms polling interval minimum', () => {
+    const worker = createWorker({}, {}, { intervalMs: 100 })
+    assert.equal(worker.intervalMs, 100)
+})
+
 test('unavailable course data backs off instead of hammering the API', async () => {
     const client = {
         async getAccData() {

@@ -75,6 +75,7 @@ function pollingConfig(stateFile, overrides = {}) {
         checkIfFull: true,
         autoResume: true,
         requestTimeoutMs: 15000,
+        sessionCheckIntervalMs: 7200000,
         stateFile,
         username: 'student',
         password: 'secret',
@@ -100,6 +101,8 @@ test('PollerManager starts, persists, restores, and stops background work', asyn
     assert.equal(first.getStatus().enabled, true)
     assert.equal(first.getStatus().running, true)
     assert.equal(first.getStatus().stats.total, 1)
+    assert.equal(first.getStatus().session.watchdog.enabled, true)
+    assert.equal(first.getStatus().session.watchdog.intervalMs, 7200000)
     await first.shutdown()
 
     const persisted = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
@@ -122,6 +125,7 @@ test('PollerManager starts, persists, restores, and stops background work', asyn
     const stopped = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
     assert.equal(stopped.enabled, false)
     assert.equal(second.getStatus().enabled, false)
+    assert.equal(second.getStatus().session.watchdog.enabled, false)
 })
 
 test('PollerManager keeps successful and captcha-paused targets stopped after restart', async () => {
@@ -155,5 +159,71 @@ test('PollerManager keeps successful and captcha-paused targets stopped after re
     assert.equal(status.running, false)
     assert.equal(status.stats.completed, 1)
     assert.equal(status.stats.pausedCaptcha, 1)
+    await manager.shutdown()
+})
+
+test('PollerManager runtime API accepts 100ms and rejects values below the minimum', async () => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlsf-poller-'))
+    const stateFile = path.join(rootDir, 'runtime.json')
+    const manager = new PollerManager({
+        client: createClient(),
+        pollingConfig: pollingConfig(stateFile, { enabled: false }),
+        logger: quietLogger,
+        WorkerClass: FakeWorker,
+        saveThrottleMs: 0
+    })
+    await manager.init()
+
+    const status = await manager.start({ intervalMs: 100 })
+    assert.equal(status.settings.intervalMs, 100)
+    await assert.rejects(
+        () => manager.start({ intervalMs: 99 }),
+        /between 100 and 3600000/
+    )
+    await manager.shutdown()
+})
+
+test('PollerManager watchdog invokes session health checks and exposes the result', async () => {
+    class FakeSession {
+        constructor() {
+            this.checkCalls = 0
+        }
+
+        getStatus() {
+            return {
+                hasCookie: true,
+                hasCredentials: true
+            }
+        }
+
+        async checkHealth() {
+            this.checkCalls += 1
+            return {
+                ok: true,
+                reloggedIn: true,
+                message: 'repaired'
+            }
+        }
+    }
+
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlsf-poller-'))
+    const stateFile = path.join(rootDir, 'runtime.json')
+    const manager = new PollerManager({
+        client: createClient(),
+        pollingConfig: pollingConfig(stateFile, { enabled: false }),
+        logger: quietLogger,
+        WorkerClass: FakeWorker,
+        SessionClass: FakeSession,
+        saveThrottleMs: 0
+    })
+    await manager.init()
+    await manager.start({ force: true })
+
+    await manager._runSessionHealthCheck()
+    const status = manager.getStatus()
+
+    assert.equal(manager.session.checkCalls, 1)
+    assert.equal(status.session.watchdog.lastCheck.ok, true)
+    assert.equal(status.session.watchdog.lastCheck.reloggedIn, true)
     await manager.shutdown()
 })

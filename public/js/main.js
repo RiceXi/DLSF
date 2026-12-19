@@ -945,8 +945,8 @@ function switchLowSpeed(s) {
     } else {
         e.setAttribute("max", "15")
         e.setAttribute("value", "3")
-        e.setAttribute("step", "1")
-        e.setAttribute("min", "1")
+        e.setAttribute("step", "0.1")
+        e.setAttribute("min", "0.1")
     }
 }
 

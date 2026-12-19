@@ -59,11 +59,11 @@
 
     <div style="display: flex;align-items: center;">
       <div style="white-space: nowrap;">间隔调节</div>
-      <mdui-slider id="slider-main-speed" tickmarks value="3" step="1" min="1" max="15"
+      <mdui-slider id="slider-main-speed" tickmarks value="3" step="0.1" min="0.1" max="15"
         oninput="interval=this.value*1000"></mdui-slider>
       <script>
         const slider = document.getElementById("slider-main-speed")
-        slider.labelFormatter = (value) => `${value} 秒`
+        slider.labelFormatter = (value) => `${Number(value).toFixed(1).replace(/\.0$/, "")} 秒`
       </script>
     </div>
     <div style="opacity: 0.5;">选课执行的间隔时间。</div>
