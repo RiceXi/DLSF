@@ -30,6 +30,7 @@
         <th>上课时间</th>
         <th>上课地点</th>
         <th>信息</th>
+        <th>状态</th>
         <th>操作</th>
       </tr>
     </thead>
@@ -60,7 +61,7 @@
     <div style="display: flex;align-items: center;">
       <div style="white-space: nowrap;">间隔调节</div>
       <mdui-slider id="slider-main-speed" tickmarks value="3" step="0.1" min="0.1" max="15"
-        oninput="interval=this.value*1000"></mdui-slider>
+        oninput="interval=Number(this.value)*1000" onchange="scheduleBackendConfigSync()"></mdui-slider>
       <script>
         const slider = document.getElementById("slider-main-speed")
         slider.labelFormatter = (value) => `${Number(value).toFixed(1).replace(/\.0$/, "")} 秒`
@@ -91,14 +92,14 @@
       <mdui-icon name="terminal" style="font-size: 2rem;margin-right: 1rem;"></mdui-icon>
       <div style="font-size: x-large;font-weight: bold;">Console</div>
     </div>
-    <div style="margin-bottom: 1rem;opacity: 0.75;">确认目标课程与 Token 正确后，用下面的按钮切换抢课脚本开关。</div>
+    <div style="margin-bottom: 1rem;opacity: 0.75;">后端常驻轮询状态。</div>
 
     <div id="switch-main-status" style="display: flex;align-items: center;opacity: 0.75;">
-      <mdui-switch id="switch-main" onchange="switchMain()"></mdui-switch>
+      <mdui-switch id="switch-main" disabled></mdui-switch>
       &nbsp;&nbsp;&nbsp;
-      <mdui-badge style="background-color: lightcoral;"></mdui-badge>
+      <mdui-badge id="backend-status-badge" style="background-color: lightgray;"></mdui-badge>
       &nbsp;
-      <div>脚本已停止</div>
+      <div id="backend-status-text">正在读取后端状态...</div>
     </div>
   </mdui-card>
 

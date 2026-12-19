@@ -6,6 +6,11 @@ let checkIfFull = true
 let particlesLoaded = false
 let particlesPaused = false
 let studentId
+let backendStatus = null
+let backendStatusFingerprint = ""
+let backendStateLoaded = false
+let backendConfigSyncing = false
+let backendConfigTimer = null
 
 // 自动重登录相关状态
 let reloginPromise = null          // 单飞（single-flight）：多个 worker 同时发现登录失效时只会真正登录一次
@@ -17,7 +22,7 @@ const MAX_RELOGIN_FAILURES = 3     // 连续失败达到该次数后停止自动
 
 // 导轨
 !(function () {
-    let railItems = ["fucker", "cookie", "table", "settings", "query", "arrange", "about"]
+    let railItems = ["fucker", "cookie", "table", "settings", "logs", "query", "arrange", "about"]
     function hideAll() {
         railItems.forEach(item => {
             document.getElementById(`${item}-content`).setAttribute("hidden", "true")
@@ -39,6 +44,10 @@ const MAX_RELOGIN_FAILURES = 3     // 连续失败达到该次数后停止自动
 
             if (item == "query") {
                 loadLessonDatabase(document.getElementById("input-query-term").value)
+            }
+
+            if (item == "logs") {
+                refreshLogsView(true)
             }
 
             // 粒子效果控制逻辑
@@ -77,9 +86,11 @@ var targetList = JSON.parse(localStorage.getItem("DLSF_target")) || []
     document.getElementById("input-cookie-username").value = localStorage.getItem("DLSF_username") || ""
     document.getElementById("input-cookie-password").value = localStorage.getItem("DLSF_password") || ""
     document.getElementById("settings-checkbox-checkupdate").checked = localStorage.getItem("DLSF_checkupdate") == "true" ? true : false
+    await initializeBackendState()
     targetListRender()
     // 如果 cookie 失效，尝试使用用户名密码登录
     if (!await checkCookie()) { buttonSaveUser() }
+    setInterval(refreshBackendStatus, 2000)
 })()
 
 
@@ -716,10 +727,242 @@ async function switchMain() {
 
 
 
+function backendWorkerRequest(action, method = "GET", data) {
+    const config = {
+        method,
+        url: window.location.origin + "/api/dlsf/worker/" + action,
+        timeout: 8000
+    }
+    if (data !== undefined) {
+        config.data = data
+    }
+    return axios(config).then(response => {
+        if (response.data && response.data.DLSF_SUCCESS === false) {
+            throw new Error(response.data.message || "后端请求失败")
+        }
+        return response.data
+    })
+}
+
+function backendTargetPayload() {
+    return targetList.map(target => ({
+        courseCode: target.courseCode,
+        cttId: target.id,
+        swapFromId: target.swapFromId || ""
+    }))
+}
+
+function backendTargetFingerprint(status) {
+    return JSON.stringify({
+        enabled: status.enabled,
+        settings: status.settings,
+        targets: (status.targets || []).map(target => ({
+            courseCode: target.courseCode,
+            cttId: String(target.cttId),
+            swapFromId: target.swapFromId || "",
+            status: target.status,
+            lastMessage: target.lastMessage,
+            lesson: target.lesson
+        }))
+    })
+}
+
+function backendTargetStatusMeta(status) {
+    const meta = {
+        checking: ["检查中", "lightgoldenrodyellow"],
+        waiting_full: ["等待余量", "lightgray"],
+        swapping: ["正在换课", "lightgoldenrodyellow"],
+        selecting: ["正在选课", "lightgoldenrodyellow"],
+        retry: ["等待重试", "lightgray"],
+        error: ["请求异常", "lightcoral"],
+        success: ["已完成", "lightgreen"],
+        paused_captcha: ["验证码暂停", "lightsalmon"],
+        stopped: ["已停止", "lightgray"],
+        idle: ["待处理", "lightgray"]
+    }
+    return meta[status] || [status || "未知", "lightgray"]
+}
+
+function syncTargetFromBackend(remote, existing) {
+    const lesson = remote.lesson || {}
+    const hasLesson = !!remote.lesson
+    return {
+        id: String(remote.cttId),
+        courseCode: remote.courseCode,
+        swapFromId: remote.swapFromId || "",
+        name: hasLesson ? (lesson.name || "") : (existing?.name || ""),
+        num: hasLesson ? `${lesson.maxCnt ?? ""}/${lesson.applyCnt ?? ""}/${lesson.enrollCnt ?? ""}` : (existing?.num || ""),
+        teacher: hasLesson ? (lesson.teacher || "") : (existing?.teacher || ""),
+        week: hasLesson ? (lesson.week || "") : (existing?.week || ""),
+        time: hasLesson ? (lesson.time || "") : (existing?.time || ""),
+        room: hasLesson ? (lesson.room || "") : (existing?.room || ""),
+        info: hasLesson ? (lesson.info || "") : (existing?.info || ""),
+        backendStatus: remote.status || "idle",
+        backendMessage: remote.lastMessage || ""
+    }
+}
+
+function applyBackendSettings(settings) {
+    if (!settings) return
+    interval = Number(settings.intervalMs) || 3000
+    checkIfFull = settings.checkIfFull !== false
+
+    const slider = document.getElementById("slider-main-speed")
+    const lowSpeed = document.getElementById("switch-lowspeed")
+    const seconds = interval / 1000
+    if (seconds > 15) {
+        lowSpeed.checked = true
+    }
+    if (lowSpeed.checked) {
+        slider.setAttribute("min", "5")
+        slider.setAttribute("max", "60")
+        slider.setAttribute("step", "5")
+    } else {
+        slider.setAttribute("min", "0.1")
+        slider.setAttribute("max", "15")
+        slider.setAttribute("step", "0.1")
+    }
+    const min = Number(slider.getAttribute("min"))
+    const max = Number(slider.getAttribute("max"))
+    const displayValue = Math.min(max, Math.max(min, seconds))
+    slider.value = displayValue
+    slider.setAttribute("value", String(displayValue))
+    document.getElementById("switch-checkiffull").checked = !checkIfFull
+}
+
+function updateBackendConsole(status) {
+    const toggle = document.getElementById("switch-main")
+    const badge = document.getElementById("backend-status-badge")
+    const text = document.getElementById("backend-status-text")
+    if (!toggle || !badge || !text) return
+
+    toggle.disabled = true
+    if (!status) {
+        toggle.checked = false
+        badge.style["background"] = "lightcoral"
+        text.innerHTML = "无法连接后端"
+        return
+    }
+
+    toggle.checked = !!status.enabled
+    const stats = status.stats || {}
+    if (!status.enabled) {
+        badge.style["background"] = "lightcoral"
+        text.innerHTML = "后端轮询未启用"
+    } else if (!stats.total) {
+        badge.style["background"] = "lightgoldenrodyellow"
+        text.innerHTML = "后端已启用，等待添加目标"
+    } else if (stats.running > 0) {
+        badge.style["background"] = "lightgreen"
+        text.innerHTML = `后端轮询运行中 (${stats.running}/${stats.total})`
+    } else if (stats.pausedCaptcha > 0) {
+        badge.style["background"] = "lightsalmon"
+        text.innerHTML = `后端已暂停 (${stats.pausedCaptcha}/${stats.total})`
+    } else if (stats.completed > 0) {
+        badge.style["background"] = "lightgreen"
+        text.innerHTML = `后端已完成 (${stats.completed}/${stats.total})`
+    } else {
+        badge.style["background"] = "lightgray"
+        text.innerHTML = "后端已启用"
+    }
+}
+
+function applyBackendStatus(status, force = false) {
+    if (!status) return
+    const fingerprint = backendTargetFingerprint(status)
+    const settingsChanged = !backendStatus ||
+        JSON.stringify(backendStatus.settings || {}) !== JSON.stringify(status.settings || {})
+    if (!force && fingerprint === backendStatusFingerprint) {
+        backendStatus = status
+        return
+    }
+
+    backendStatus = status
+    backendStatusFingerprint = fingerprint
+    backendStateLoaded = true
+    const existing = new Map(targetList.map(target => [String(target.id), target]))
+    targetList = (status.targets || []).map(remote => {
+        return syncTargetFromBackend(remote, existing.get(String(remote.cttId)))
+    })
+    targetSave()
+    if (force || settingsChanged) {
+        applyBackendSettings(status.settings || {})
+    }
+    updateBackendConsole(status)
+    targetListRender()
+}
+
+async function refreshBackendStatus(options = {}) {
+    if (backendConfigSyncing && !options.force) {
+        return backendStatus
+    }
+    const status = await backendWorkerRequest("status")
+    if (!backendConfigSyncing || options.force) {
+        applyBackendStatus(status, !!options.force)
+    }
+    return status
+}
+
+async function initializeBackendState() {
+    try {
+        await refreshBackendStatus({ force: true })
+    } catch (error) {
+        console.error("Failed to load backend worker status", error)
+        backendStateLoaded = false
+        updateBackendConsole(null)
+    }
+}
+
+async function syncBackendConfig() {
+    if (backendConfigTimer) {
+        clearTimeout(backendConfigTimer)
+        backendConfigTimer = null
+    }
+    backendConfigSyncing = true
+    try {
+        const status = await backendWorkerRequest("config", "POST", {
+            targets: backendTargetPayload(),
+            intervalMs: interval,
+            checkIfFull: checkIfFull
+        })
+        backendConfigSyncing = false
+        applyBackendStatus(status, true)
+        return status
+    } catch (error) {
+        backendConfigSyncing = false
+        console.error("Failed to sync backend configuration", error)
+        showMessage("后端配置同步失败：" + (error.message || "请求错误"))
+        throw error
+    }
+}
+
+function scheduleBackendConfigSync(delay = 300) {
+    if (backendConfigTimer) {
+        clearTimeout(backendConfigTimer)
+    }
+    backendConfigTimer = setTimeout(() => {
+        backendConfigTimer = null
+        syncBackendConfig().catch(() => {})
+    }, delay)
+}
+
+async function targetResume(id) {
+    try {
+        const status = await backendWorkerRequest("resume", "POST", { targetId: id })
+        applyBackendStatus(status, true)
+        showMessage("已恢复该目标")
+    } catch (error) {
+        console.error("Failed to resume target", error)
+        showMessage("恢复失败：" + (error.message || "请求错误"))
+    }
+}
+
 function targetListRender() {
     let t = document.getElementById("target-tbody")
     t.innerHTML = ""
     targetList.forEach(target => {
+        const [statusText, statusColor] = backendTargetStatusMeta(target.backendStatus)
+        const canResume = ["paused_captcha", "success"].includes(target.backendStatus)
         t.innerHTML += `
         <tr>
             <td>${target.id}</td>
@@ -731,7 +974,15 @@ function targetListRender() {
             <td>${target.time}</td>
             <td>${target.room}</td>
             <td>${target.info}</td>
+            <td>
+                <div style="display:flex;align-items:center;">
+                    <mdui-badge style="background-color:${statusColor};"></mdui-badge>
+                    &nbsp;${statusText}
+                </div>
+                <div style="font-size:0.75rem;opacity:0.65;">${target.backendMessage || ""}</div>
+            </td>
             <td style="padding: 0.3rem;display: flex;height: 100%;align-items: center;">
+                ${canResume ? `<mdui-button-icon icon="play_arrow" aria-label="恢复" onclick="targetResume('${target.id}')"></mdui-button-icon>` : ""}
                 <mdui-button-icon icon="delete" onclick="targetDelete('${target.id}')"></mdui-button-icon>
                 <mdui-button-icon icon="refresh" onclick="targetRefresh('${target.courseCode}','${target.id}')"></mdui-button-icon>
             </td>
@@ -801,7 +1052,7 @@ function buttonTargetAdd() {
 
 }
 
-function targetAdd(courseCode, id, swapFromId = "") {
+async function targetAdd(courseCode, id, swapFromId = "") {
     courseCode = sanitizeTargetInput(courseCode)
     id = sanitizeTargetInput(id)
     swapFromId = sanitizeTargetInput(swapFromId)
@@ -824,12 +1075,21 @@ function targetAdd(courseCode, id, swapFromId = "") {
             "week": "",
             "time": "",
             "room": "",
-            "info": ""
+            "info": "",
+            "backendStatus": "idle",
+            "backendMessage": ""
         })
         targetListRender()
-        targetRefresh(courseCode, id)
         targetSave()
         dialogTargetAddClose()
+        try {
+            await syncBackendConfig()
+            if (!backendStatus?.enabled) {
+                targetRefresh(courseCode, id)
+            }
+        } catch (error) {
+            console.error("Failed to add target to backend", error)
+        }
     }
 }
 
@@ -841,11 +1101,11 @@ function targetDeleteAll() {
             icon: "delete",
             confirmText: "确定",
             cancelText: "取消",
-            onConfirm: () => {
-                localStorage.removeItem("DLSF_target")
+            onConfirm: async () => {
                 targetList = []
                 targetListRender()
                 targetSave()
+                await syncBackendConfig().catch(() => {})
             },
             onCancel: () => { }
         })
@@ -862,10 +1122,11 @@ function targetDelete(id) {
         icon: "delete",
         confirmText: "确定",
         cancelText: "取消",
-        onConfirm: () => {
+        onConfirm: async () => {
             targetList = targetList.filter(t => t.id != id)
             targetListRender()
             targetSave()
+            await syncBackendConfig().catch(() => {})
         },
         onCancel: () => { }
     })
@@ -924,6 +1185,7 @@ function alertSwitchCheckIfFull(s) {
             cancelText: "取消",
             onConfirm: () => {
                 checkIfFull = false
+                scheduleBackendConfigSync()
             },
             onCancel: () => {
                 s.checked = false
@@ -932,6 +1194,7 @@ function alertSwitchCheckIfFull(s) {
 
     } else {
         checkIfFull = true
+        scheduleBackendConfigSync()
     }
 }
 
@@ -948,6 +1211,10 @@ function switchLowSpeed(s) {
         e.setAttribute("step", "0.1")
         e.setAttribute("min", "0.1")
     }
+    interval = Number(e.getAttribute("value")) * 1000
+    e.value = Number(e.getAttribute("value"))
+    e.setAttribute("value", String(e.value))
+    scheduleBackendConfigSync()
 }
 
 function buttonTableUpdate() {

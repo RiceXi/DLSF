@@ -10,9 +10,15 @@ const WebSocket = require('ws')
 const { loadConfig } = require('./lib/config')
 const { JwglClient } = require('./lib/jwgl-client')
 const { PollerManager } = require('./lib/poller-manager')
+const { LogBuffer } = require('./lib/log-buffer')
 
 const ROOT_DIR = __dirname
 const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+const QUIET_API_PATHS = new Set([
+    '/api/dlsf/ping',
+    '/api/dlsf/worker/status',
+    '/api/dlsf/worker/logs'
+])
 
 console.log(`
 ██████╗ ██╗     ███████╗    ███████╗██╗   ██╗ ██████╗██╗  ██╗███████╗██████╗ 
@@ -65,6 +71,24 @@ async function main() {
         process.exit(1)
     }
 
+    const logBuffer = new LogBuffer(500)
+    const memoryAppender = {
+        configure: () => loggingEvent => {
+            logBuffer.push(loggingEvent)
+        }
+    }
+    log4js.configure({
+        appenders: {
+            stdout: { type: 'console' },
+            memory: { type: memoryAppender }
+        },
+        categories: {
+            default: {
+                appenders: ['stdout', 'memory'],
+                level: config.logLevel
+            }
+        }
+    })
     const logger = log4js.getLogger('main')
     logger.level = config.logLevel
     logger.info(`Configuration loaded from ${config.configPath}`)
@@ -98,7 +122,7 @@ async function main() {
     }
 
     app.use((req, res, next) => {
-        if (req.path.startsWith('/api') && !req.path.endsWith('/ping')) {
+        if (req.path.startsWith('/api') && !QUIET_API_PATHS.has(req.path)) {
             logger.info(`${req.method} ${sanitizeLogUrl(req.originalUrl)}`)
         }
         next()
@@ -227,6 +251,16 @@ async function main() {
         res.json(poller.getStatus())
     })
 
+    app.get('/api/dlsf/worker/logs', requireRemoteAdmin, (req, res) => {
+        const afterId = Number.parseInt(req.query.after, 10)
+        const limit = Number.parseInt(req.query.limit, 10)
+        res.json({
+            logs: logBuffer.since(Number.isFinite(afterId) ? afterId : 0, Number.isFinite(limit) ? limit : undefined),
+            latestId: logBuffer.latestId(),
+            maxEntries: logBuffer.limit
+        })
+    })
+
     app.post('/api/dlsf/worker/start', requireRemoteAdmin, async (req, res) => {
         try {
             const status = await poller.start(req.body || {})
@@ -242,6 +276,15 @@ async function main() {
             res.json({ DLSF_SUCCESS: true, ...status })
         } catch (error) {
             res.status(500).json({ DLSF_SUCCESS: false, message: error.message })
+        }
+    })
+
+    app.post('/api/dlsf/worker/config', requireRemoteAdmin, async (req, res) => {
+        try {
+            const status = await poller.configure(req.body || {})
+            res.json({ DLSF_SUCCESS: true, ...status })
+        } catch (error) {
+            res.status(400).json({ DLSF_SUCCESS: false, message: error.message })
         }
     })
 

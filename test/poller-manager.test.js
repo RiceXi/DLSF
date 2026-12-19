@@ -183,6 +183,39 @@ test('PollerManager runtime API accepts 100ms and rejects values below the minim
     await manager.shutdown()
 })
 
+test('PollerManager configure updates targets and settings without changing enabled state', async () => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlsf-poller-'))
+    const stateFile = path.join(rootDir, 'runtime.json')
+    const manager = new PollerManager({
+        client: createClient(),
+        pollingConfig: pollingConfig(stateFile),
+        logger: quietLogger,
+        WorkerClass: FakeWorker,
+        saveThrottleMs: 0
+    })
+    await manager.init()
+
+    const empty = await manager.configure({
+        targets: [],
+        intervalMs: 100,
+        checkIfFull: false
+    })
+    assert.equal(empty.enabled, true)
+    assert.equal(empty.running, false)
+    assert.equal(empty.stats.total, 0)
+    assert.equal(empty.settings.intervalMs, 100)
+    assert.equal(empty.settings.checkIfFull, false)
+
+    const restored = await manager.configure({
+        targets: [{ courseCode: 'C002', cttId: '1002', swapFromId: '' }]
+    })
+    assert.equal(restored.enabled, true)
+    assert.equal(restored.running, true)
+    assert.equal(restored.stats.total, 1)
+    assert.equal(restored.targets[0].cttId, '1002')
+    await manager.shutdown()
+})
+
 test('PollerManager watchdog invokes session health checks and exposes the result', async () => {
     class FakeSession {
         constructor() {

@@ -1,0 +1,18 @@
+<mdui-card variant="elevated" style="width:100%;padding:1.5rem;background-color:rgb(var(--mdui-color-surface-container-high));">
+  <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+    <mdui-icon name="terminal" style="font-size:2rem;"></mdui-icon>
+    <div style="font-size:x-large;font-weight:bold;">Service Logs</div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:0.5rem;opacity:0.8;">
+      <mdui-badge id="logs-status-badge" style="background-color:lightgray;"></mdui-badge>
+      <span id="logs-status-text">连接中...</span>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;">
+    <mdui-button variant="outlined" onclick="refreshLogsView(true)">立即刷新</mdui-button>
+    <mdui-button variant="text" onclick="scrollLogsToBottom()">滚动到底部</mdui-button>
+    <span id="logs-count" style="margin-left:auto;opacity:0.6;">0 条</span>
+  </div>
+  <div id="log-output" class="log-output" aria-live="polite">
+    <div class="log-empty">暂无日志</div>
+  </div>
+</mdui-card>

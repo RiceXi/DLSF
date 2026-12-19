@@ -72,6 +72,10 @@
           Settings
         </mdui-navigation-rail-item>
 
+        <mdui-navigation-rail-item icon="article--outlined" id="rail-logs">
+          Logs
+        </mdui-navigation-rail-item>
+
         <mdui-navigation-rail-item icon="info--outlined" id="rail-about">
           About
         </mdui-navigation-rail-item>
@@ -114,6 +118,10 @@
 
       <div id="settings-content" class="panel-content" hidden>
         <%- include('./parts/settings.ejs') %>
+      </div>
+
+      <div id="logs-content" class="panel-content" hidden>
+        <%- include('./parts/logs.ejs') %>
       </div>
 
 
@@ -174,6 +182,7 @@
 
   <script src="js/display.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/logs.js"></script>
   <script src="js/main.js"></script>
   <script src="js/query.js"></script>
   <script src="js/arrange.js"></script>

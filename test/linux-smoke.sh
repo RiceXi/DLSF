@@ -56,6 +56,23 @@ HOME_HTML="$(curl --noproxy '*' -fsS "http://127.0.0.1:$TEST_PORT/")"
 [[ "$PING_JSON" == *'"ok":true'* ]]
 [[ "$STATUS_JSON" == *'"enabled":false'* ]]
 [[ "$HOME_HTML" == *"DLSF"* ]]
+[[ "$HOME_HTML" == *'id="logs-content"'* ]]
+[[ "$HOME_HTML" == *'id="switch-main" disabled'* ]]
+LOGS_JS="$(curl --noproxy '*' -fsS "http://127.0.0.1:$TEST_PORT/js/logs.js")"
+[[ "$LOGS_JS" == *"refreshLogsView"* ]]
+
+CONFIG_JSON="$(curl --noproxy '*' -fsS -X POST \
+    -H 'Content-Type: application/json' \
+    -d '{"intervalMs":100,"checkIfFull":false,"targets":[]}' \
+    "http://127.0.0.1:$TEST_PORT/api/dlsf/worker/config")"
+[[ "$CONFIG_JSON" == *'"DLSF_SUCCESS":true'* ]]
+[[ "$CONFIG_JSON" == *'"intervalMs":100'* ]]
+[[ "$CONFIG_JSON" == *'"enabled":false'* ]]
+
+LOGS_JSON="$(curl --noproxy '*' -fsS \
+    "http://127.0.0.1:$TEST_PORT/api/dlsf/worker/logs")"
+[[ "$LOGS_JSON" == *'"latestId"'* ]]
+[[ "$LOGS_JSON" == *'Configuration loaded from'* ]]
 
 "$NODE_BIN" -e "
 const WebSocket = require('ws')

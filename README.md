@@ -12,7 +12,6 @@ git clone https://github.com/RiceXi/DLSF.git
 cd DLSF
 sudo ./deploy/install-ubuntu.sh
 sudo nano /etc/dlsf/dlsf.env
-sudo nano /opt/dlsf/config.yml
 sudo systemctl restart dlsf   # 普通 Ubuntu
 sudo dlsf-ctl restart         # 容器环境（没有 systemd）
 ```
@@ -25,15 +24,7 @@ DLSF_PASSWORD=你的密码
 DLSF_POLLING_ENABLED=true
 ```
 
-`/opt/dlsf/config.yml` 中填写目标课程：
-
-```yaml
-polling:
-  targets:
-    - course_code: "课程编号"
-      ctt_id: "选课序号"
-      swap_from_id: ""
-```
+启动后在浏览器打开 `http://127.0.0.1:3000`，直接在页面里添加目标课程即可，前端会自动同步到后端。
 
 ### 关闭
 
@@ -70,6 +61,8 @@ journalctl -u dlsf -f                   # 普通 Ubuntu
 dlsf-ctl logs                           # 容器环境
 ```
 
+网页左侧的 **Logs** 页面会自动滚动显示最近 500 条后端日志。
+
 ## 常用配置
 
 在 `/etc/dlsf/dlsf.env` 中设置：
@@ -101,6 +94,11 @@ curl -X POST http://127.0.0.1:3000/api/dlsf/worker/start \
 
 # 停止轮询
 curl -X POST http://127.0.0.1:3000/api/dlsf/worker/stop
+
+# 仅更新网页端管理的目标和参数，不改变后端启停状态
+curl -X POST http://127.0.0.1:3000/api/dlsf/worker/config \
+  -H 'Content-Type: application/json' \
+  -d '{"intervalMs":3000,"checkIfFull":true,"targets":[]}'
 ```
 
 ## 手动运行与测试
@@ -116,6 +114,8 @@ npm test
 ## 说明
 
 - 后端常驻轮询，不需要浏览器保持打开。
+- 网页端自动读取并同步后端目标、轮询间隔和人数校验设置；Console 开关只显示后端状态，不控制后端启停。
+- 网页 Logs 页面实时显示最近的后端服务日志。
 - 会话失效时自动重登录；每 2 小时另有主动登录态检查。
 - 支持普通抢课、换课及失败后抢回原课程。
 - 默认只监听 `127.0.0.1`，状态文件权限为 `0600`。

@@ -119,3 +119,68 @@ body {
     background-position: -200% 0%;
   }
 }
+
+.log-output {
+  height: calc(100vh - 18rem);
+  min-height: 24rem;
+  overflow: auto;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background: #111318;
+  color: #d9dde5;
+  font-family: UbuntuMono, monospace;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.log-entry {
+  display: grid;
+  grid-template-columns: 7.5rem 4rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.18rem 0.25rem;
+  border-bottom: 1px solid #ffffff0d;
+}
+
+.log-time {
+  color: #8b949e;
+  white-space: nowrap;
+}
+
+.log-level {
+  font-weight: 700;
+}
+
+.log-message {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-debug .log-level {
+  color: #79c0ff;
+}
+
+.log-info .log-level {
+  color: #7ee787;
+}
+
+.log-warn .log-level {
+  color: #f2cc60;
+}
+
+.log-error .log-level,
+.log-fatal .log-level {
+  color: #ff7b72;
+}
+
+.log-empty {
+  padding: 1rem;
+  color: #8b949e;
+}
+
+@media (max-width: 800px) {
+  .log-entry {
+    grid-template-columns: 6.5rem 3.5rem minmax(0, 1fr);
+    gap: 0.4rem;
+    font-size: 0.78rem;
+  }
+}

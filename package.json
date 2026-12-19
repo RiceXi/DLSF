@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node --openssl-config=./openssl.cnf app.js",
-    "test": "node --test test/config.test.js test/course-worker.test.js test/jwgl-client.test.js test/poller-manager.test.js test/session-manager.test.js",
+    "test": "node --test test/config.test.js test/course-worker.test.js test/jwgl-client.test.js test/log-buffer.test.js test/poller-manager.test.js test/session-manager.test.js",
     "test:login": "node --openssl-config=./openssl.cnf login_test.js"
   },
   "bin": "app.js",
