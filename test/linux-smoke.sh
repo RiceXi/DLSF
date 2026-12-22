@@ -58,8 +58,12 @@ HOME_HTML="$(curl --noproxy '*' -fsS "http://127.0.0.1:$TEST_PORT/")"
 [[ "$HOME_HTML" == *"DLSF"* ]]
 [[ "$HOME_HTML" == *'id="logs-content"'* ]]
 [[ "$HOME_HTML" == *'id="switch-main" disabled'* ]]
+[[ "$HOME_HTML" != *"fonts.googleapis.com"* ]]
 LOGS_JS="$(curl --noproxy '*' -fsS "http://127.0.0.1:$TEST_PORT/js/logs.js")"
 [[ "$LOGS_JS" == *"refreshLogsView"* ]]
+ICON_CSS="$(curl --noproxy '*' -fsS "http://127.0.0.1:$TEST_PORT/css/material-icons.css")"
+[[ "$ICON_CSS" == *"material-icons-outlined.otf"* ]]
+curl --noproxy '*' -fsS -o /dev/null "http://127.0.0.1:$TEST_PORT/font/material-icons.ttf"
 
 CONFIG_JSON="$(curl --noproxy '*' -fsS -X POST \
     -H 'Content-Type: application/json' \

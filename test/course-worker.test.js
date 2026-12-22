@@ -13,7 +13,7 @@ function createWorker(target, client, options = {}) {
             ...target
         },
         session: {
-            call: operation => operation(client)
+            call: (operation, signal) => operation(client, signal)
         },
         intervalMs: 3000,
         checkIfFull: options.checkIfFull !== false,
@@ -59,6 +59,65 @@ test('a full course is skipped without submitting a selection', async () => {
 test('worker accepts the 100ms polling interval minimum', () => {
     const worker = createWorker({}, {}, { intervalMs: 100 })
     assert.equal(worker.intervalMs, 100)
+})
+
+test('worker logs throttled capacity checks with timestamps', async () => {
+    let clock = 1000
+    const messages = []
+    const client = {
+        async getAccData() {
+            return { aaData: [lesson('1001', { enrollCnt: 30 })] }
+        }
+    }
+    const worker = createWorker({}, client, {
+        now: () => clock,
+        progressLogIntervalMs: 1000,
+        logger: {
+            info: message => messages.push(message),
+            warn() {},
+            error() {},
+            debug() {}
+        }
+    })
+
+    await worker.runOnce()
+    assert.equal(worker.state.lastCapacityCheckAt, 1000)
+    assert.equal(worker.state.capacityState, 'full')
+    assert.equal(messages.filter(message => message.includes('capacity checked at')).length, 1)
+
+    clock = 1500
+    await worker.runOnce()
+    assert.equal(messages.filter(message => message.includes('capacity checked at')).length, 1)
+
+    clock = 2200
+    await worker.runOnce()
+    assert.equal(messages.filter(message => message.includes('capacity checked at')).length, 2)
+})
+
+test('stop aborts an in-flight API request immediately', async () => {
+    let aborted = false
+    const client = {
+        getAccData(courseCode, options) {
+            return new Promise((resolve, reject) => {
+                options.signal.addEventListener('abort', () => {
+                    aborted = true
+                    const error = new Error('aborted')
+                    error.code = 'ABORTED'
+                    reject(error)
+                }, { once: true })
+            })
+        }
+    }
+    const worker = createWorker({}, client, { intervalMs: 1000 })
+    const running = worker.start()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const started = Date.now()
+    await worker.stop()
+    await running
+
+    assert.equal(aborted, true)
+    assert.ok(Date.now() - started < 500)
+    assert.equal(worker.state.status, 'stopped')
 })
 
 test('unavailable course data backs off instead of hammering the API', async () => {

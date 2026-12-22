@@ -4,6 +4,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
+const { CourseWorker } = require('../lib/course-worker')
 const { PollerManager } = require('../lib/poller-manager')
 
 const quietLogger = {
@@ -258,5 +259,54 @@ test('PollerManager watchdog invokes session health checks and exposes the resul
     assert.equal(manager.session.checkCalls, 1)
     assert.equal(status.session.watchdog.lastCheck.ok, true)
     assert.equal(status.session.watchdog.lastCheck.reloggedIn, true)
+    await manager.shutdown()
+})
+
+test('PollerManager configure aborts hung in-flight worker requests', async () => {
+    let aborts = 0
+    const hangingClient = {
+        setCookie() {},
+        getCookie() {
+            return { JSESSIONID: '', array: '' }
+        },
+        getAccData(courseCode, options = {}) {
+            return new Promise((resolve, reject) => {
+                const abort = () => {
+                    aborts += 1
+                    const error = new Error('aborted')
+                    error.code = 'ABORTED'
+                    reject(error)
+                }
+                if (options.signal?.aborted) {
+                    abort()
+                } else {
+                    options.signal?.addEventListener('abort', abort, { once: true })
+                }
+            })
+        }
+    }
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlsf-poller-'))
+    const stateFile = path.join(rootDir, 'runtime.json')
+    const manager = new PollerManager({
+        client: hangingClient,
+        pollingConfig: pollingConfig(stateFile, { intervalMs: 1000 }),
+        logger: quietLogger,
+        WorkerClass: CourseWorker,
+        saveThrottleMs: 0
+    })
+    await manager.init()
+    await new Promise(resolve => setTimeout(resolve, 20))
+
+    const started = Date.now()
+    const status = await Promise.race([
+        manager.configure({ checkIfFull: false, intervalMs: 1000 }),
+        new Promise((resolve, reject) => {
+            setTimeout(() => reject(new Error('configure timed out')), 1000)
+        })
+    ])
+
+    assert.equal(status.settings.checkIfFull, false)
+    assert.ok(Date.now() - started < 500)
+    assert.ok(aborts >= 1)
     await manager.shutdown()
 })

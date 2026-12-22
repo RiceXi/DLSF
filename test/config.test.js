@@ -22,6 +22,7 @@ test('loadConfig creates config.yml from the Linux-safe template', () => {
     assert.equal(config.autoStartBrowser, false)
     assert.equal(config.polling.enabled, false)
     assert.equal(config.polling.intervalMs, 3000)
+    assert.equal(config.polling.progressLogIntervalMs, 30000)
     assert.equal(config.polling.sessionCheckIntervalMs, 7200000)
     assert.equal(config.polling.stateFile, path.join(rootDir, 'data', 'runtime.json'))
     assert.equal(fs.existsSync(config.configPath), true)
@@ -39,6 +40,7 @@ test('environment variables override config and polling credentials', () => {
             DLSF_POLLING_ENABLED: 'true',
             DLSF_INTERVAL_MS: '4500',
             DLSF_CHECK_IF_FULL: 'false',
+            DLSF_PROGRESS_LOG_INTERVAL_MS: '15000',
             DLSF_SESSION_CHECK_INTERVAL_MS: '3600000',
             DLSF_USERNAME: 'student-id',
             DLSF_PASSWORD: 'secret'
@@ -51,6 +53,7 @@ test('environment variables override config and polling credentials', () => {
     assert.equal(config.polling.enabled, true)
     assert.equal(config.polling.intervalMs, 4500)
     assert.equal(config.polling.checkIfFull, false)
+    assert.equal(config.polling.progressLogIntervalMs, 15000)
     assert.equal(config.polling.sessionCheckIntervalMs, 3600000)
     assert.equal(config.polling.username, 'student-id')
     assert.equal(config.polling.password, 'secret')

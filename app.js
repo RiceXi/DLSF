@@ -263,9 +263,12 @@ async function main() {
 
     app.post('/api/dlsf/worker/start', requireRemoteAdmin, async (req, res) => {
         try {
+            logger.info('Applying worker start configuration')
             const status = await poller.start(req.body || {})
+            logger.info(`Worker poller enabled (${status.stats?.total || 0} target(s))`)
             res.json({ DLSF_SUCCESS: true, ...status })
         } catch (error) {
+            logger.warn(`Worker start configuration failed: ${error.message}`)
             res.status(400).json({ DLSF_SUCCESS: false, message: error.message })
         }
     })
@@ -281,9 +284,16 @@ async function main() {
 
     app.post('/api/dlsf/worker/config', requireRemoteAdmin, async (req, res) => {
         try {
+            const body = req.body || {}
+            logger.info(
+                `Applying worker configuration (interval=${body.intervalMs ?? 'unchanged'}, ` +
+                `checkIfFull=${body.checkIfFull ?? 'unchanged'}, targets=${Array.isArray(body.targets) ? body.targets.length : 'unchanged'})`
+            )
             const status = await poller.configure(req.body || {})
+            logger.info(`Worker configuration applied (${status.stats?.total || 0} target(s))`)
             res.json({ DLSF_SUCCESS: true, ...status })
         } catch (error) {
+            logger.warn(`Worker configuration failed: ${error.message}`)
             res.status(400).json({ DLSF_SUCCESS: false, message: error.message })
         }
     })

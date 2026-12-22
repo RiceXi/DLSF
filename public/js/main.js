@@ -763,6 +763,10 @@ function backendTargetFingerprint(status) {
             swapFromId: target.swapFromId || "",
             status: target.status,
             lastMessage: target.lastMessage,
+            attempts: target.attempts,
+            lastAttemptAt: target.lastAttemptAt,
+            lastCapacityCheckAt: target.lastCapacityCheckAt,
+            capacityState: target.capacityState,
             lesson: target.lesson
         }))
     })
@@ -799,8 +803,24 @@ function syncTargetFromBackend(remote, existing) {
         room: hasLesson ? (lesson.room || "") : (existing?.room || ""),
         info: hasLesson ? (lesson.info || "") : (existing?.info || ""),
         backendStatus: remote.status || "idle",
-        backendMessage: remote.lastMessage || ""
+        backendMessage: remote.lastMessage || "",
+        attempts: Number(remote.attempts) || 0,
+        lastAttemptAt: remote.lastAttemptAt || null,
+        lastCapacityCheckAt: remote.lastCapacityCheckAt || null,
+        capacityState: remote.capacityState || ""
     }
+}
+
+function formatBackendTimestamp(timestamp) {
+    if (!timestamp) return "--"
+    const date = new Date(timestamp)
+    if (Number.isNaN(date.getTime())) return "--"
+    return date.toLocaleTimeString("zh-CN", {
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+    }) + "." + String(date.getMilliseconds()).padStart(3, "0")
 }
 
 function applyBackendSettings(settings) {
@@ -936,6 +956,9 @@ async function syncBackendConfig() {
     } catch (error) {
         backendConfigSyncing = false
         console.error("Failed to sync backend configuration", error)
+        if (backendStatus?.settings) {
+            applyBackendSettings(backendStatus.settings)
+        }
         showMessage("后端配置同步失败：" + (error.message || "请求错误"))
         throw error
     }
@@ -986,6 +1009,10 @@ function targetListRender() {
                     &nbsp;${statusText}
                 </div>
                 <div style="font-size:0.75rem;opacity:0.65;">${target.backendMessage || ""}</div>
+                <div style="font-size:0.75rem;opacity:0.65;">
+                    最近请求 ${formatBackendTimestamp(target.lastAttemptAt)}
+                    ${target.attempts ? ` · 第 ${target.attempts} 次` : ""}
+                </div>
             </td>
             <td style="padding: 0.3rem;display: flex;height: 100%;align-items: center;">
                 ${canResume ? `<mdui-button-icon icon="play_arrow" aria-label="恢复" onclick="targetResume('${target.id}')"></mdui-button-icon>` : ""}
